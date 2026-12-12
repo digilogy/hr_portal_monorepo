@@ -10,6 +10,7 @@ import { Shift } from "./entities/Shift";
 import { EmployeeShiftAssignment } from "./entities/EmployeeShiftAssignment";
 import { Holiday } from "./entities/Holiday";
 import { SystemNotice } from "./entities/SystemNotice";
+import { WorkingDayOverride } from "./entities/WorkingDayOverride";
 import { env } from "@hr-portal/config";
 
 const dbUrl = env.DATABASE_URL || process.env.DATABASE_URL;
@@ -36,7 +37,7 @@ export const AppDataSource = new DataSource({
   // Disable automatic DDL synchronization in production to prevent "DROP INDEX check that it exists" errors
   synchronize: env.NODE_ENV !== "production" && env.TYPEORM_SYNCHRONIZE === "true",
   logging: false,
-  entities: [User, Timesheet, EmployeeData, UploadJob, UploadLog, EmailLog, Shift, EmployeeShiftAssignment, Holiday, SystemNotice],
+  entities: [User, Timesheet, EmployeeData, UploadJob, UploadLog, EmailLog, Shift, EmployeeShiftAssignment, Holiday, SystemNotice, WorkingDayOverride],
   migrations: [],
   subscribers: [],
 });
@@ -105,6 +106,21 @@ export async function initializeDatabase(): Promise<DataSource> {
       CREATE INDEX IF NOT EXISTS "idx_holiday_start_end" ON "holiday" ("startDate", "endDate");
 
       ALTER TABLE "timesheet" ADD COLUMN IF NOT EXISTS "originalSlots" JSONB;
+
+      CREATE TABLE IF NOT EXISTS "working_day_override" (
+        "id" SERIAL PRIMARY KEY,
+        "reason" VARCHAR NOT NULL,
+        "dates" JSON NOT NULL,
+        "scope" VARCHAR NOT NULL DEFAULT 'department',
+        "allDepartments" BOOLEAN NOT NULL DEFAULT false,
+        "departments" JSON NOT NULL,
+        "weeklyOffGroups" JSON NOT NULL,
+        "timingMode" VARCHAR NOT NULL DEFAULT 'weekday',
+        "customTiming" VARCHAR,
+        "createdBy" VARCHAR,
+        "createdAt" TIMESTAMP NOT NULL DEFAULT now(),
+        "updatedAt" TIMESTAMP NOT NULL DEFAULT now()
+      );
 
       CREATE TABLE IF NOT EXISTS "system_notice" (
         "id" SERIAL PRIMARY KEY,

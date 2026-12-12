@@ -1,5 +1,6 @@
 import dayjs from "dayjs";
 import { EmployeeProfile } from "../profile/profile.service";
+import type { EmployeeWorkingDay } from "../admin/workingDay.rules";
 import { isWeeklyOffDay, parseDayTiming, parseWeeklyOff } from "../admin/shiftRules";
 
 // --- Date/Time Utility Functions ported from frontend ---
@@ -102,7 +103,8 @@ export function getWorkdays(
   weeklyOffRule?: string,
   normalHours: number = 8.5,
   halfDayInfo: { days: number[]; hours: number } | null = null,
-  holidays: any[] = []
+  holidays: any[] = [],
+  workingDays: EmployeeWorkingDay[] = []
 ): WorkdayTarget[] {
   const dates: WorkdayTarget[] = [];
   let current = from.startOf("day");
@@ -114,6 +116,15 @@ export function getWorkdays(
 
   while (current.isBefore(end) || current.isSame(end, "day")) {
     const dayOfWeek = current.day(); // 0 = Sunday, 6 = Saturday
+
+    // A Working Day entry makes an off day a working day, with its own hours.
+    const forced = workingDays.length > 0 ? workingDays.find((w) => w.date === current.format("YYYY-MM-DD")) : undefined;
+    if (forced) {
+      dates.push({ date: forced.date, targetHours: forced.hours });
+      current = current.add(1, "day");
+      continue;
+    }
+
     let isWorkday = !isWeeklyOffDay(offRule, dayOfWeek, current.date());
 
     if (isWorkday && holidays.length > 0) {
@@ -185,7 +196,8 @@ export function calculateDashboardStats(
     weeklyOff,
     normalHours,
     halfDayInfo,
-    profile?.upcomingHolidays || []
+    profile?.upcomingHolidays || [],
+    profile?.workingDays || []
   );
   const elapsedWorkdaysArray = getWorkdays(
     periodFrom,
@@ -193,7 +205,8 @@ export function calculateDashboardStats(
     weeklyOff,
     normalHours,
     halfDayInfo,
-    profile?.upcomingHolidays || []
+    profile?.upcomingHolidays || [],
+    profile?.workingDays || []
   );
 
   const workingDays = workingDaysArray.length;
@@ -223,7 +236,7 @@ export function calculateDashboardStats(
   const editableDays = [today.format("YYYY-MM-DD")];
   let curr = today.startOf("day").subtract(1, "day");
   for (let i = 0; i < 14 && editableDays.length < 3; i++) {
-    const w = getWorkdays(curr, curr, weeklyOff, normalHours, null, profile?.upcomingHolidays || []);
+    const w = getWorkdays(curr, curr, weeklyOff, normalHours, null, profile?.upcomingHolidays || [], profile?.workingDays || []);
     if (w.length > 0) editableDays.push(curr.format("YYYY-MM-DD"));
     curr = curr.subtract(1, "day");
   }

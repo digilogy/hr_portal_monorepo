@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { Layout, Menu, theme, ConfigProvider, Dropdown, Avatar, Button, Drawer } from "antd";
 import {
   ClockCircleOutlined,
+  CalendarOutlined,
   DashboardOutlined,
   UserOutlined,
   LogoutOutlined,
@@ -19,7 +20,7 @@ import {
 } from "@ant-design/icons";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
-import { canAccessAnalytics, canAccessDashboard, canAccessPersonalDashboard, canAccessReports, canAccessTeam, canAccessTimesheet, canAccessHolidays, canAccessShiftManagement, getFirstName, getNameInitials, getProfileDisplayTitle, getTokenEmail, getTokenRole, isAuthenticated, isSuperAdmin, logoutAndRedirectToLogin, UserRole } from "@/lib/auth";
+import { canAccessAnalytics, canAccessDashboard, canAccessPersonalDashboard, canAccessReports, canAccessTeam, canAccessTimesheet, canAccessHolidays, canAccessWorkingDays, canAccessShiftManagement, getFirstName, getNameInitials, getProfileDisplayTitle, getTokenEmail, getTokenRole, isAuthenticated, isSuperAdmin, logoutAndRedirectToLogin, UserRole } from "@/lib/auth";
 import { isAdminPortalHost } from "@/lib/host";
 import { apiFetch } from "@/lib/api";
 import { MaintenanceScreen, SystemNoticeBanner, useSystemNotice } from "./SystemNotice";
@@ -166,6 +167,13 @@ export const AppLayout = ({ children }: { children: React.ReactNode }) => {
         key: "/holiday",
         icon: <ClockCircleOutlined />, // Using a generic icon for now, could be calendar
         label: <Link href="/holiday" onClick={() => setMobileMenuOpen(false)}>Holidays</Link>,
+      }]
+      : []),
+    ...(canAccessWorkingDays(role)
+      ? [{
+        key: "/working-days",
+        icon: <CalendarOutlined />,
+        label: <Link href="/working-days" onClick={() => setMobileMenuOpen(false)}>Working Days</Link>,
       }]
       : []),
     ...(canAccessShiftManagement(role)

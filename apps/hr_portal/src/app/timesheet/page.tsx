@@ -59,8 +59,15 @@ function generateSlotKey(timeSlot: string): string {
   return "slot-" + timeSlot.replace(/[^0-9]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
 }
 
+/** The Working Day entry that makes this off day a working day for the employee, if any. */
+function getWorkingDayOverride(date: Dayjs, profile: any): { date: string; timing: string; hours: number; reason: string } | null {
+  const key = date.format("YYYY-MM-DD");
+  return profile?.workingDays?.find((w: any) => w.date === key) ?? null;
+}
+
 function isNonWorkingDay(date: Dayjs, profile: any): boolean {
   if (!profile) return false;
+  if (getWorkingDayOverride(date, profile)) return false;
 
   const dayOfWeek = date.day(); // 0 is Sunday
   if (profile.weeklyOff) {
@@ -111,6 +118,7 @@ function isNonWorkingDay(date: Dayjs, profile: any): boolean {
 }
 
 function getNonWorkingDayInfo(date: Dayjs, profile: any, currentHoliday: any): { isNonWorking: boolean; label: string; icon: string } | null {
+  if (getWorkingDayOverride(date, profile)) return null;
   if (currentHoliday && !currentHoliday.isOptional) {
     return {
       isNonWorking: true,
@@ -185,6 +193,10 @@ function getLastWorkingDay(startFromDate: Dayjs, profile: any): Dayjs {
 
 function getEffectiveTiming(date: Dayjs, profile: any, defaultTiming: string): string {
   if (!profile) return defaultTiming;
+
+  // A Working Day entry sets its own timing for that date.
+  const override = getWorkingDayOverride(date, profile);
+  if (override?.timing) return override.timing;
 
   const dayOfWeek = date.day();
   // "Sat (08:00 - 12:30)" or several days sharing one timing: "Sat, Sun (09:30 - 19:30)".
@@ -364,6 +376,8 @@ export default function TimesheetPage() {
     const dateStr = selectedDate.format("YYYY-MM-DD");
     const holidaysToSearch = profile?.upcomingHolidays || [];
     if (!holidaysToSearch.length) return null;
+    // A Working Day entry overrides a holiday on that date.
+    if (getWorkingDayOverride(selectedDate, profile)) return null;
 
     return holidaysToSearch.find((h: any) => {
       const formatYMD = (d: string) => dayjs(d).format("YYYY-MM-DD");

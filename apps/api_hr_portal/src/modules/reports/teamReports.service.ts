@@ -12,6 +12,8 @@ import { inferTaskCategory } from "./taskCategorizer";
 import { getTimesheetTaskExportRows, buildExcelBuffer, buildPdfBuffer } from "./teamReports.export";
 import { RedisService } from "@hr-portal/auth";
 import { parseDayTiming } from "../admin/shiftRules";
+import { workingDayRepository } from "../admin/workingDay.repository";
+import { buildEmployeeWorkingDays } from "../admin/workingDay.rules";
 
 export interface TeamMemberNode {
   key: string;
@@ -404,14 +406,37 @@ async function getExpectedHoursMap(
 
   const defaultWorkingDays = getWorkingDays(from, to);
 
+  // Off days that Working Day entries turn into working days, with their hours, inside the period.
+  const workingDayEntries = (await workingDayRepository.findAll()).filter((e) => e.dates.some((d) => d >= from && d <= to));
+  const workingDayHours = (emp: EmployeeData, shiftInfo: any): Map<string, number> => {
+    const hoursByDate = new Map<string, number>();
+    if (workingDayEntries.length === 0) return hoursByDate;
+    const days = buildEmployeeWorkingDays(
+      workingDayEntries,
+      {
+        department: emp.department,
+        weeklyOff: shiftInfo?.offDays,
+        allowedTimings: shiftInfo?.shiftTimings,
+        halfDay: shiftInfo?.halfDay,
+      },
+      [], // reports have always ignored public holidays
+    );
+    for (const day of days) if (day.date >= from && day.date <= to) hoursByDate.set(day.date, day.hours);
+    return hoursByDate;
+  };
+
   for (const emp of employees) {
     const emailKey = (emp.officialEmailId || "").toLowerCase();
     const shiftInfo = emp.employeeId ? shiftsMap.get(emp.employeeId.trim()) : null;
 
     if (!shiftInfo || (!shiftInfo.shiftTimings && !shiftInfo.offDays && !shiftInfo.halfDay)) {
-      result.set(emailKey, defaultWorkingDays * 8.5);
+      let extra = 0;
+      for (const hours of workingDayHours(emp, shiftInfo).values()) extra += hours;
+      result.set(emailKey, defaultWorkingDays * 8.5 + extra);
       continue;
     }
+
+    const forcedHours = workingDayHours(emp, shiftInfo);
 
     let totalHours = 0;
     let current = parseDate(from);
@@ -429,8 +454,11 @@ async function getExpectedHoursMap(
     while (current <= end) {
       const offDaysStr = shiftInfo.offDays || "Sunday";
       const isOff = isDayMatch(current, offDaysStr);
+      const forced = isOff ? forcedHours.get(formatDate(current)) : undefined;
 
-      if (!isOff) {
+      if (forced !== undefined) {
+        totalHours += forced;
+      } else if (!isOff) {
         if (halfDay && halfDay.days.includes(current.getDay())) {
           const parsed = calculateSlotHours(`${halfDay.start} - ${halfDay.end}`);
           totalHours += parsed || fullDayHours / 2;

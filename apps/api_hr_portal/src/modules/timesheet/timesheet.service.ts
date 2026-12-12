@@ -66,6 +66,9 @@ export class TimesheetService {
     const date = new Date(year, month - 1, day);
     const dayOfWeek = date.getDay(); // 0 (Sun) to 6 (Sat)
 
+    // A Working Day entry turns an off day into a working day, over weekly off and holidays.
+    if (profile.workingDays?.some((w) => w.date === dateStr)) return false;
+
     // No weekly off means Sunday, as on the timesheet page, dashboard and reports.
     const weeklyOff = profile.weeklyOff || DEFAULT_WEEKLY_OFF;
     const offDaysMap: Record<string, number> = {

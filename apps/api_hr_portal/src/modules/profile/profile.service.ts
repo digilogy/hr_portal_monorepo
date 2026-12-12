@@ -2,6 +2,8 @@ import { UserRole, AppDataSource, EmployeeShiftAssignment, EmployeeData } from "
 import { AccessService } from "../access/access.service";
 import { profileRepository } from "./profile.repository";
 import { holidayRepository } from "../admin/holiday.repository";
+import { workingDayRepository } from "../admin/workingDay.repository";
+import { buildEmployeeWorkingDays, EmployeeWorkingDay } from "../admin/workingDay.rules";
 import { resolveWeeklyOff } from "../admin/shiftRules";
 import { RedisService } from "@hr-portal/auth";
 import { logger } from "@hr-portal/logger";
@@ -28,6 +30,8 @@ export interface EmployeeProfile {
   zone?: string;
   mappedZone?: string;
   upcomingHolidays?: any[];
+  /** Off days this employee must work (Working Days entries), with the timing and hours for each. */
+  workingDays?: EmployeeWorkingDay[];
 }
 
 function formatValue(value?: string | null): string {
@@ -145,6 +149,14 @@ export class ProfileService {
         }
       }
 
+      // Working Day entries only matter on days the employee is otherwise off.
+      const entries = await workingDayRepository.findAll();
+      const workingDays = buildEmployeeWorkingDays(
+        entries,
+        { department: employee.department, weeklyOff, allowedTimings, preferredTiming, halfDay },
+        upcomingHolidays,
+      );
+
       const profileData = {
         name: formatValue(employee.fullName),
         employeeId: formatValue(employee.employeeId),
@@ -166,6 +178,7 @@ export class ProfileService {
         halfDay,
         mappedZone,
         upcomingHolidays,
+        workingDays,
       };
 
       await RedisService.setWithTTL(cacheKey, JSON.stringify(profileData), 300);
