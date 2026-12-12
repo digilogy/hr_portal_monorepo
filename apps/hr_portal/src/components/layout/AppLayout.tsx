@@ -20,7 +20,7 @@ import {
 } from "@ant-design/icons";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
-import { canAccessAnalytics, canAccessDashboard, canAccessPersonalDashboard, canAccessReports, canAccessTeam, canAccessTimesheet, canAccessHolidays, canAccessWorkingDays, canAccessShiftManagement, getFirstName, getNameInitials, getProfileDisplayTitle, getTokenEmail, getTokenRole, isAuthenticated, isSuperAdmin, logoutAndRedirectToLogin, UserRole } from "@/lib/auth";
+import { canAccessAnalytics, canAccessDashboard, canAccessPersonalDashboard, canAccessReports, canAccessTeam, canAccessTimesheet, canAccessHolidays, canAccessShiftManagement, getFirstName, getNameInitials, getProfileDisplayTitle, getTokenEmail, getTokenRole, isAuthenticated, isSuperAdmin, logoutAndRedirectToLogin, UserRole } from "@/lib/auth";
 import { isAdminPortalHost } from "@/lib/host";
 import { apiFetch } from "@/lib/api";
 import { MaintenanceScreen, SystemNoticeBanner, useSystemNotice } from "./SystemNotice";
@@ -169,7 +169,7 @@ export const AppLayout = ({ children }: { children: React.ReactNode }) => {
         label: <Link href="/holiday" onClick={() => setMobileMenuOpen(false)}>Holidays</Link>,
       }]
       : []),
-    ...(canAccessWorkingDays(role)
+    ...(isSuperAdmin(email)
       ? [{
         key: "/working-days",
         icon: <CalendarOutlined />,

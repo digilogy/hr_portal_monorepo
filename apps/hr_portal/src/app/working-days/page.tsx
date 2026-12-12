@@ -8,6 +8,7 @@ import { DeleteOutlined, EditOutlined, PlusOutlined } from "@ant-design/icons";
 import dayjs, { Dayjs } from "dayjs";
 import { ResponsiveTable } from "@/components/ui/ResponsiveTable";
 import { apiFetch } from "@/lib/api";
+import { getTokenEmail, isSuperAdmin } from "@/lib/auth";
 
 const { Title, Text } = Typography;
 
@@ -47,6 +48,7 @@ export default function WorkingDaysPage() {
   const [open, setOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [editing, setEditing] = useState<WorkingDay | null>(null);
+  const [allowed, setAllowed] = useState<boolean | null>(null);
   const [matched, setMatched] = useState<number | null>(null);
   const [form] = Form.useForm();
   const [messageApi, contextHolder] = message.useMessage();
@@ -62,12 +64,18 @@ export default function WorkingDaysPage() {
     }
   }, [messageApi]);
 
+  // Superadmin only. The API enforces this too; this keeps the page from loading for anyone else.
   useEffect(() => {
+    setAllowed(isSuperAdmin(getTokenEmail()));
+  }, []);
+
+  useEffect(() => {
+    if (!allowed) return;
     void load();
     apiFetch<Options>("/api/admin/working-days/options")
       .then(setOptions)
       .catch(() => messageApi.error("Could not load departments."));
-  }, [load, messageApi]);
+  }, [allowed, load, messageApi]);
 
   const scope = Form.useWatch("scope", form) as WorkingDay["scope"] | undefined;
   const allDepartments = Form.useWatch("allDepartments", form) as boolean | undefined;
@@ -204,6 +212,16 @@ export default function WorkingDaysPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
+
+  if (allowed === null) return null;
+  if (!allowed) {
+    return (
+      <div className="p-6 max-w-6xl mx-auto">
+        <Title level={3}>Not available</Title>
+        <Text type="secondary">Only the superadmin can manage working days.</Text>
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 max-w-6xl mx-auto">
