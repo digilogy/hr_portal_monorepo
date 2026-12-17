@@ -13,7 +13,7 @@ function getTaskDisplayTitle(slot: {
 }
 
 function calculateSlotHours(timeSlot: string): number | null {
-  if (!timeSlot || timeSlot === "—") return null;
+  if (typeof timeSlot !== "string" || !timeSlot || timeSlot === "—") return null;
   const parts = timeSlot.split(" - ");
   if (parts.length !== 2) return null;
 
@@ -48,7 +48,8 @@ export async function getTimesheetTaskExportRows(
 
   for (const { employee, entry } of exportEntries) {
     for (const slot of entry.slots) {
-      if (!slot.task?.trim()) continue;
+      // Entries saved before slot validation existed may hold non-text values.
+      if (typeof slot?.task !== "string" || !slot.task.trim()) continue;
 
       const hours = calculateSlotHours(slot.timeSlot);
       rows.push({
@@ -74,6 +75,42 @@ export async function getTimesheetTaskExportRows(
   return rows;
 }
 
+// Excel rejects any cell longer than this, and xlsx throws for the whole workbook.
+const EXCEL_MAX_CELL_LENGTH = 32767;
+
+function splitCellText(text: string): string[] {
+  const chunks: string[] = [];
+  let start = 0;
+  while (start < text.length) {
+    let end = Math.min(start + EXCEL_MAX_CELL_LENGTH, text.length);
+    // Don't cut a surrogate pair (e.g. an emoji) in half.
+    if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1])) end--;
+    chunks.push(text.slice(start, end));
+    start = end;
+  }
+  return chunks;
+}
+
+// Overflowing text continues in extra "<column> (cont. N)" columns at the end of the row.
+function fitRowsToExcelCellLimit(
+  rows: Record<string, string | number>[],
+): Record<string, string | number>[] {
+  return rows.map((row) => {
+    const fitted = { ...row };
+    for (const [key, value] of Object.entries(row)) {
+      if (typeof value !== "string" || value.length <= EXCEL_MAX_CELL_LENGTH) {
+        continue;
+      }
+      const [first, ...rest] = splitCellText(value);
+      fitted[key] = first;
+      rest.forEach((chunk, index) => {
+        fitted[`${key} (cont. ${index + 2})`] = chunk;
+      });
+    }
+    return fitted;
+  });
+}
+
 export function buildExcelBuffer(
   rows: Record<string, string | number>[],
   sheetName: string,
@@ -85,14 +122,14 @@ export function buildExcelBuffer(
   const workbook = xlsx.utils.book_new();
   xlsx.utils.book_append_sheet(
     workbook,
-    xlsx.utils.json_to_sheet(rows),
+    xlsx.utils.json_to_sheet(fitRowsToExcelCellLimit(rows)),
     sheetName.slice(0, 31),
   );
 
   for (const sheet of additionalSheets) {
     xlsx.utils.book_append_sheet(
       workbook,
-      xlsx.utils.json_to_sheet(sheet.rows),
+      xlsx.utils.json_to_sheet(fitRowsToExcelCellLimit(sheet.rows)),
       sheet.name.slice(0, 31),
     );
   }

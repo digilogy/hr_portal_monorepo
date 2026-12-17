@@ -498,8 +498,14 @@ export default function TimesheetPage() {
     void fetchTimesheet();
   }, [fetchTimesheet]);
 
-  const handleTaskChange = (key: string, value: string) => {
+  const handleTaskChange = (key: string, value: string, isTrusted: boolean) => {
     if (isReadOnly) return;
+    // Events fired by scripts (console, DevTools AI, autofill bots) are untrusted. Leaving
+    // state unchanged makes React put the previous value back in the textarea.
+    if (!isTrusted) {
+      messageApi.open({ key: "untrusted-input", type: "warning", content: "Please type your task description yourself." });
+      return;
+    }
     setHasEditedSinceLastManualSave(true);
     setSlots((prev) =>
       prev.map((s) => (s.key === key ? { ...s, task: value } : s)),
@@ -547,6 +553,7 @@ export default function TimesheetPage() {
         }),
       });
 
+      messageApi.destroy("autosave-error");
       if (!isAutoSave) {
         messageApi.success("Timesheet saved successfully.");
         setHasEditedSinceLastManualSave(false);
@@ -556,7 +563,12 @@ export default function TimesheetPage() {
       setInitialSnapshot(currentSnapshot);
     } catch (error: unknown) {
       const errMsg = error instanceof Error ? error.message : "Failed to save timesheet";
-      if (!isAutoSave) messageApi.error(errMsg);
+      if (isAutoSave) {
+        // Fixed key: auto-save retries, so update one message instead of stacking them.
+        messageApi.open({ key: "autosave-error", type: "error", content: `Auto-save failed: ${errMsg}` });
+      } else {
+        messageApi.error(errMsg);
+      }
     } finally {
       setSaving(false);
     }
@@ -902,8 +914,9 @@ export default function TimesheetPage() {
                       <div className="col-span-1 md:col-span-9 w-full">
                         <textarea
                           rows={2}
+                          maxLength={30000}
                           value={slot.task}
-                          onChange={(e) => handleTaskChange(slot.key, e.target.value)}
+                          onChange={(e) => handleTaskChange(slot.key, e.target.value, e.nativeEvent.isTrusted)}
                           disabled={isReadOnly}
                           placeholder={`What did you work on during ${slot.timeSlot}?`}
                           className={`w-full rounded-xl p-2.5 text-xs transition-all duration-200 resize-none outline-none ${isFilled

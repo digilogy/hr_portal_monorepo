@@ -761,6 +761,7 @@ export default function ReportsPage() {
             icon={<FileExcelOutlined />}
             onClick={handleExportExcel}
             loading={exporting === "excel"}
+            disabled={exporting !== null}
           >
             Export Excel
           </Button>
