@@ -91,11 +91,15 @@ function splitCellText(text: string): string[] {
   return chunks;
 }
 
-// Overflowing text continues in extra "<column> (cont. N)" columns at the end of the row.
-function fitRowsToExcelCellLimit(
-  rows: Record<string, string | number>[],
-): Record<string, string | number>[] {
-  return rows.map((row) => {
+// Overflowing text continues in "<column> (cont. N)" columns, placed right after that column.
+function buildSheet(rows: Record<string, string | number>[]): xlsx.WorkSheet {
+  // Most continuation columns any row needs, per column.
+  const columns = new Map<string, number>();
+  const fittedRows = rows.map((row) => {
+    for (const key of Object.keys(row)) {
+      if (!columns.has(key)) columns.set(key, 0);
+    }
+
     const fitted = { ...row };
     for (const [key, value] of Object.entries(row)) {
       if (typeof value !== "string" || value.length <= EXCEL_MAX_CELL_LENGTH) {
@@ -103,12 +107,19 @@ function fitRowsToExcelCellLimit(
       }
       const [first, ...rest] = splitCellText(value);
       fitted[key] = first;
+      columns.set(key, Math.max(columns.get(key)!, rest.length));
       rest.forEach((chunk, index) => {
         fitted[`${key} (cont. ${index + 2})`] = chunk;
       });
     }
     return fitted;
   });
+
+  const header = [...columns].flatMap(([key, extra]) => [
+    key,
+    ...Array.from({ length: extra }, (_, index) => `${key} (cont. ${index + 2})`),
+  ]);
+  return xlsx.utils.json_to_sheet(fittedRows, { header });
 }
 
 export function buildExcelBuffer(
@@ -122,14 +133,14 @@ export function buildExcelBuffer(
   const workbook = xlsx.utils.book_new();
   xlsx.utils.book_append_sheet(
     workbook,
-    xlsx.utils.json_to_sheet(fitRowsToExcelCellLimit(rows)),
+    buildSheet(rows),
     sheetName.slice(0, 31),
   );
 
   for (const sheet of additionalSheets) {
     xlsx.utils.book_append_sheet(
       workbook,
-      xlsx.utils.json_to_sheet(fitRowsToExcelCellLimit(sheet.rows)),
+      buildSheet(sheet.rows),
       sheet.name.slice(0, 31),
     );
   }
