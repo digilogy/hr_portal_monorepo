@@ -1,5 +1,6 @@
 import { Timesheet, TimesheetSlot } from "@hr-portal/database";
 import { validateTimesheetSlots } from "./timesheetSlots";
+import { buildSlotGrid, getEffectiveTiming } from "./slotAlignment";
 import { timesheetRepository, TimesheetHistoryOptions } from "./timesheet.repository";
 import { ProfileService, EmployeeProfile } from "../profile/profile.service";
 import { RedisService } from "@hr-portal/auth";
@@ -125,6 +126,42 @@ export class TimesheetService {
     return false;
   }
 
+  /**
+   * Slots must come from a grid the timesheet page can show this user on this date: one of their
+   * allowed timings (with half day applied) or the date's Working Day timing. Time slots already
+   * saved on the day stay valid, so older entries can still be edited.
+   */
+  static validateSlotsAgainstShift(
+    date: string,
+    slots: TimesheetSlot[],
+    profile: EmployeeProfile | null,
+    savedSlots: TimesheetSlot[] = [],
+  ): void {
+    const options = (profile?.allowedTimings ?? "")
+      .split(/[\n,]+/)
+      .map((option) => option.trim())
+      .filter(Boolean);
+    const override = profile?.workingDays?.find((w) => w.date === date);
+    const timings = override?.timing
+      ? [override.timing]
+      : (options.length > 0 ? options : [""]).map((option) =>
+          getEffectiveTiming(date, profile?.halfDay, option),
+        );
+
+    const saved = new Set(savedSlots.map((slot) => String(slot?.timeSlot ?? "").trim()));
+    const submitted = slots
+      .map((slot) => slot.timeSlot.trim())
+      .filter((timeSlot) => !saved.has(timeSlot));
+
+    const fits = timings.some((timing) => {
+      const grid = new Set(buildSlotGrid(timing));
+      return submitted.every((timeSlot) => grid.has(timeSlot));
+    });
+    if (!fits) {
+      throw new Error("Time slots do not match your shift timing. Please refresh the page and try again.");
+    }
+  }
+
   static async saveDay(
     userId: number,
     date: string,
@@ -149,8 +186,10 @@ export class TimesheetService {
 
     validateTimesheetSlots(slots);
 
-    const totalHours = calculateTotalHours(slots);
     const existing = await timesheetRepository.findForUpdate(userId, date);
+    this.validateSlotsAgainstShift(date, slots, profile, existing?.slots);
+
+    const totalHours = calculateTotalHours(slots);
 
     let savedEntry: Timesheet;
     if (existing) {

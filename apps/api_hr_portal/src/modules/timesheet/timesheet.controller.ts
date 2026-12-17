@@ -10,8 +10,12 @@ export class TimesheetController {
       const userId = req.user?.id;
       const parsed = saveDaySchema.safeParse(req.body);
 
-      if (userId === undefined || !parsed.success) {
+      if (userId === undefined) {
         res.status(400).json({ message: "Missing required fields" });
+        return;
+      }
+      if (!parsed.success) {
+        res.status(400).json({ message: parsed.error.issues[0]?.message ?? "Missing required fields" });
         return;
       }
 

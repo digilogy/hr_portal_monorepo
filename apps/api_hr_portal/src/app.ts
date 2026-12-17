@@ -51,6 +51,9 @@ function getCorsOptions(): cors.CorsOptions {
 
 // Middleware
 app.use(cors(getCorsOptions()));
+// A whole day is saved in one request, and each description can be 30,000 characters
+// (up to 3 bytes each in Indian scripts), so this route needs more than the 100kb default.
+app.use("/api/timesheets/save", express.json({ limit: "3mb" }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -76,7 +79,8 @@ const apiCache = new Map<string, { expiresAt: number; data: any; isRawText?: boo
 const apiInflight = new Map<string, express.Response[]>();
 
 function apiCacheMiddleware(req: express.Request, res: express.Response, next: express.NextFunction) {
-  if (req.method !== 'GET' || req.originalUrl.includes('/download')) {
+  // Downloads and exports are streamed, so they can't be cached or coalesced.
+  if (req.method !== 'GET' || req.originalUrl.includes('/download') || req.originalUrl.includes('/export')) {
     return next();
   }
   const cacheKey = `${req.originalUrl}::${req.headers.authorization || ''}`;
